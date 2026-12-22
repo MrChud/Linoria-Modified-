@@ -151,7 +151,6 @@ local function round(number)
     return typeof(number) == "Vector2" and vector2New(round(number.X), round(number.Y)) or floor(number);
 end
 
--- True smooth gradient from bottom (t=0) to top (t=1)
 local function healthGradientColor(bottomColor, topColor, t)
     t = clamp(t, 0, 1);
     return bottomColor:Lerp(topColor, t);
@@ -495,6 +494,7 @@ function espLibrary:Load(renderValue)
                 local barX = round(position.X - (3 + barWidth));
                 local fillHeight = barHeight * smoothPercent;
                 local fillTop = barBottom - fillHeight;
+                local barTop = barBottom - barHeight;
 
                 local barVisible = canShow and enabled and self.options.healthBars;
 
@@ -534,7 +534,6 @@ function espLibrary:Load(renderValue)
                 objects.side.Text = health .. self.options.healthTextSuffix;
                 local sideBounds = objects.side.TextBounds;
                 local sideX = barX - 2 - sideBounds.X;
-                local barTop = barBottom - barHeight;
                 local maxSideY = barBottom - sideBounds.Y;
                 if (maxSideY < barTop) then maxSideY = barTop end;
                 local sideY = clamp(fillTop - sideBounds.Y * 0.5, barTop, maxSideY);
@@ -590,11 +589,20 @@ function espLibrary:Load(renderValue)
                     else
                         local stripBottom = barBottom - (i - 1) * segHeight;
                         local stripTop = stripBottom - filled;
+
+                        -- Shift overlap upward instead of downward so the bottom outline
+                        -- is never covered, and clamp the top to barTop so the top outline
+                        -- is preserved at 100% health.
+                        local stripPositionY = stripTop - 1;
+                        if (stripPositionY < barTop) then
+                            stripPositionY = barTop;
+                        end
+                        local stripHeight = (stripTop + filled) - stripPositionY;
+
                         strip.Visible = true;
                         strip.Transparency = self.options.healthBarsTransparency;
-                        -- +1 overlap prevents 1px black seams between squares
-                        strip.Size = vector2New(barWidth, filled + 1);
-                        strip.Position = vector2New(barX, stripTop);
+                        strip.Size = vector2New(barWidth, stripHeight);
+                        strip.Position = vector2New(barX, stripPositionY);
 
                         if (useGradient) then
                             local t = (i - 0.5) / segments;

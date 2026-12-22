@@ -58,7 +58,7 @@ local espLibrary = {
         healthBarsGradient = true,
         healthBarsTopColor = Color3.new(0, 1, 0),
         healthBarsBottomColor = Color3.new(0, 0.4, 0),
-        healthBarsSegments = 50,
+        healthBarsSegments = 64,
         healthText = false,
         healthTextTransparency = 1,
         healthTextSuffix = "%",
@@ -151,15 +151,10 @@ local function round(number)
     return typeof(number) == "Vector2" and vector2New(round(number.X), round(number.Y)) or floor(number);
 end
 
--- 45% bottom / 10% blend / 45% top gradient
+-- True smooth gradient from bottom (t=0) to top (t=1)
 local function healthGradientColor(bottomColor, topColor, t)
-    if (t <= 0.45) then
-        return bottomColor;
-    elseif (t >= 0.55) then
-        return topColor;
-    else
-        return bottomColor:Lerp(topColor, (t - 0.45) / 0.10);
-    end
+    t = clamp(t, 0, 1);
+    return bottomColor:Lerp(topColor, t);
 end
 
 function espLibrary.getTeam(player)
@@ -286,7 +281,7 @@ function espLibrary.addEsp(player)
     };
 
     local healthBarStrips = {};
-    for i = 1, 32 do
+    for i = 1, 80 do
         healthBarStrips[i] = create("Square", {
             Thickness = 1,
             Filled = true,
@@ -485,12 +480,11 @@ function espLibrary:Load(renderValue)
                 local health, maxHealth = self.getHealth(player, character);
                 local healthPercent = clamp(health / maxHealth, 0, 1);
 
-                -- Smooth health animation
                 if (healthData.lastCharacter ~= character or healthData.smoothHealth == nil) then
                     healthData.smoothHealth = healthPercent;
                     healthData.lastCharacter = character;
                 else
-                    local alpha = math.min(dt * 10, 1);
+                    local alpha = math.min(dt * 12, 1);
                     healthData.smoothHealth = healthData.smoothHealth + (healthPercent - healthData.smoothHealth) * alpha;
                 end
                 local smoothPercent = healthData.smoothHealth;
@@ -598,11 +592,12 @@ function espLibrary:Load(renderValue)
                         local stripTop = stripBottom - filled;
                         strip.Visible = true;
                         strip.Transparency = self.options.healthBarsTransparency;
-                        strip.Size = vector2New(barWidth, filled);
+                        -- +1 overlap prevents 1px black seams between squares
+                        strip.Size = vector2New(barWidth, filled + 1);
                         strip.Position = vector2New(barX, stripTop);
 
                         if (useGradient) then
-                            local t = (segments <= 1) and 0 or ((i - 0.5) / segments);
+                            local t = (i - 0.5) / segments;
                             strip.Color = healthGradientColor(bottomColor, topColor, t);
                         else
                             strip.Color = solidColor;

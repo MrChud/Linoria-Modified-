@@ -7,6 +7,7 @@ local espLibrary = {
     espCache = {},
     chamsCache = {},
     objectCache = {},
+    healthCache = {},
     conns = {},
     whitelist = {},
     blacklist = {},
@@ -57,7 +58,7 @@ local espLibrary = {
         healthBarsGradient = true,
         healthBarsTopColor = Color3.new(0, 1, 0),
         healthBarsBottomColor = Color3.new(0, 0.4, 0),
-        healthBarsSegments = 8,
+        healthBarsSegments = 24,
         healthText = false,
         healthTextTransparency = 1,
         healthTextSuffix = "%",
@@ -148,6 +149,17 @@ end
 
 local function round(number)
     return typeof(number) == "Vector2" and vector2New(round(number.X), round(number.Y)) or floor(number);
+end
+
+-- 45% bottom / 10% blend / 45% top gradient
+local function healthGradientColor(bottomColor, topColor, t)
+    if (t <= 0.45) then
+        return bottomColor;
+    elseif (t >= 0.55) then
+        return topColor;
+    else
+        return bottomColor:Lerp(topColor, (t - 0.45) / 0.10);
+    end
 end
 
 function espLibrary.getTeam(player)
@@ -273,9 +285,8 @@ function espLibrary.addEsp(player)
         line = create("Line")
     };
 
-    -- Created AFTER healthBarOutline so the colored strips render on top of the black background
     local healthBarStrips = {};
-    for i = 1, 10 do
+    for i = 1, 32 do
         healthBarStrips[i] = create("Square", {
             Thickness = 1,
             Filled = true,
@@ -285,6 +296,10 @@ function espLibrary.addEsp(player)
     objects.healthBarStrips = healthBarStrips;
 
     espLibrary.espCache[player] = objects;
+    espLibrary.healthCache[player] = {
+        smoothHealth = nil,
+        lastCharacter = nil,
+    };
 end
 
 function espLibrary.removeEsp(player)
@@ -292,6 +307,7 @@ function espLibrary.removeEsp(player)
 
     if (espCache) then
         espLibrary.espCache[player] = nil;
+        espLibrary.healthCache[player] = nil;
 
         for index, object in next, espCache do
             espCache[index] = nil;
@@ -411,11 +427,18 @@ function espLibrary:Load(renderValue)
         self.addChams(player);
     end
 
+    local lastTick = os.clock();
+
     runService:BindToRenderStep("esp_rendering", renderValue or (Enum.RenderPriority.Camera.Value + 1), function()
+        local now = os.clock();
+        local dt = math.min(now - lastTick, 0.1);
+        lastTick = now;
+
         for player, objects in next, self.espCache do
             local character, torso = self.getCharacter(player);
+            local healthData = self.healthCache[player];
 
-            if (character and torso) then
+            if (character and torso and healthData) then
                 local onScreen, size, position, torsoPosition = self.getBoxData(torso.Position, Vector3.new(5, 6));
                 local distance = (currentCamera.CFrame.Position - torso.Position).Magnitude;
                 local canShow, enabled = onScreen and (size and position), self.options.enabled;
@@ -462,11 +485,21 @@ function espLibrary:Load(renderValue)
                 local health, maxHealth = self.getHealth(player, character);
                 local healthPercent = clamp(health / maxHealth, 0, 1);
 
+                -- Smooth health animation
+                if (healthData.lastCharacter ~= character or healthData.smoothHealth == nil) then
+                    healthData.smoothHealth = healthPercent;
+                    healthData.lastCharacter = character;
+                else
+                    local alpha = math.min(dt * 10, 1);
+                    healthData.smoothHealth = healthData.smoothHealth + (healthPercent - healthData.smoothHealth) * alpha;
+                end
+                local smoothPercent = healthData.smoothHealth;
+
                 local barWidth = self.options.healthBarsSize;
                 local barHeight = size.Y;
                 local barBottom = round(position.Y + size.Y);
                 local barX = round(position.X - (3 + barWidth));
-                local fillHeight = barHeight * healthPercent;
+                local fillHeight = barHeight * smoothPercent;
                 local fillTop = barBottom - fillHeight;
 
                 local barVisible = canShow and enabled and self.options.healthBars;
@@ -500,7 +533,7 @@ function espLibrary:Load(renderValue)
 
                 objects.side.Visible = show and self.options.healthText;
                 objects.side.Font = self.options.font;
-                local sideSize = clamp(floor(size.Y * 0.16), 6, self.options.healthTextSize);
+                local sideSize = clamp(floor(size.Y * 0.14), 6, self.options.healthTextSize);
                 objects.side.Size = sideSize;
                 objects.side.Transparency = self.options.healthTextTransparency;
                 objects.side.Color = color or self.options.healthTextColor;
@@ -549,7 +582,7 @@ function espLibrary:Load(renderValue)
                 local topColor = self.options.healthBarsTopColor;
                 local bottomColor = self.options.healthBarsBottomColor;
                 local solidColor = color or self.options.healthBarsColor;
-                local useGradient = self.options.healthBarsGradient and (color == nil);
+                local useGradient = self.options.healthBarsGradient;
 
                 for i = 1, #strips do
                     local strip = strips[i];
@@ -562,13 +595,15 @@ function espLibrary:Load(renderValue)
                         strip.Visible = false;
                     else
                         local stripBottom = barBottom - (i - 1) * segHeight;
+                        local stripTop = stripBottom - filled;
                         strip.Visible = true;
                         strip.Transparency = self.options.healthBarsTransparency;
                         strip.Size = vector2New(barWidth, filled);
-                        strip.Position = vector2New(barX, stripBottom - filled);
+                        strip.Position = vector2New(barX, stripTop);
+
                         if (useGradient) then
-                            local t = (segments <= 1) and 0 or ((i - 1) / (segments - 1));
-                            strip.Color = bottomColor:Lerp(topColor, t);
+                            local t = (segments <= 1) and 0 or ((i - 0.5) / segments);
+                            strip.Color = healthGradientColor(bottomColor, topColor, t);
                         else
                             strip.Color = solidColor;
                         end

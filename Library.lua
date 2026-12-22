@@ -2,7 +2,6 @@
     made by siper#9938 and mickey#5612
 ]]
 
--- main module
 local espLibrary = {
     instances = {},
     espCache = {},
@@ -82,7 +81,6 @@ local espLibrary = {
 };
 espLibrary.__index = espLibrary;
 
--- variables
 local getService = game.GetService;
 local instanceNew = Instance.new;
 local drawingNew = Drawing.new;
@@ -109,23 +107,19 @@ local getComponents = emptyCFrame.GetComponents;
 local cross = vector3New().Cross;
 local inf = 1 / 0;
 
--- services
 local workspace = getService(game, "Workspace");
 local runService = getService(game, "RunService");
 local players = getService(game, "Players");
 local coreGui = getService(game, "CoreGui");
 local userInputService = getService(game, "UserInputService");
 
--- cache
 local currentCamera = workspace.CurrentCamera;
 local localPlayer = players.LocalPlayer;
 local screenGui = instanceNew("ScreenGui", coreGui);
 local lastFov, lastScale;
 
--- instance functions
 local wtvp = currentCamera.WorldToViewportPoint;
 
--- Support Functions
 local function isDrawing(type)
     return type == "Square" or type == "Text" or type == "Triangle" or type == "Image" or type == "Line" or type == "Circle";
 end
@@ -156,7 +150,6 @@ local function round(number)
     return typeof(number) == "Vector2" and vector2New(round(number.X), round(number.Y)) or floor(number);
 end
 
--- Main Functions
 function espLibrary.getTeam(player)
     local team = player.Team;
     return team, player.TeamColor.Color;
@@ -246,22 +239,9 @@ function espLibrary.addEsp(player)
         return
     end
 
-    local healthBarStrips = {};
-    for i = 1, 10 do
-        healthBarStrips[i] = create("Square", {
-            Thickness = 1,
-            Filled = true,
-            Visible = false,
-        });
-    end
-
     local objects = {
-        arrow = create("Triangle", {
-            Thickness = 1,
-        }),
-        arrowOutline = create("Triangle", {
-            Thickness = 1,
-        }),
+        arrow = create("Triangle", { Thickness = 1 }),
+        arrowOutline = create("Triangle", { Thickness = 1 }),
         top = create("Text", {
             Center = true,
             Size = 13,
@@ -282,25 +262,27 @@ function espLibrary.addEsp(player)
             OutlineColor = color3New(),
             Font = 2,
         }),
-        boxFill = create("Square", {
-            Thickness = 1,
-            Filled = true,
-        }),
-        boxOutline = create("Square", {
-            Thickness = 3,
-            Color = color3New()
-        }),
-        box = create("Square", {
-            Thickness = 1
-        }),
+        boxFill = create("Square", { Thickness = 1, Filled = true }),
+        boxOutline = create("Square", { Thickness = 3, Color = color3New() }),
+        box = create("Square", { Thickness = 1 }),
         healthBarOutline = create("Square", {
             Thickness = 1,
             Color = color3New(),
             Filled = true
         }),
-        healthBarStrips = healthBarStrips,
         line = create("Line")
     };
+
+    -- Created AFTER healthBarOutline so the colored strips render on top of the black background
+    local healthBarStrips = {};
+    for i = 1, 10 do
+        healthBarStrips[i] = create("Square", {
+            Thickness = 1,
+            Filled = true,
+            Visible = false,
+        });
+    end
+    objects.healthBarStrips = healthBarStrips;
 
     espLibrary.espCache[player] = objects;
 end
@@ -518,16 +500,17 @@ function espLibrary:Load(renderValue)
 
                 objects.side.Visible = show and self.options.healthText;
                 objects.side.Font = self.options.font;
-                objects.side.Size = self.options.healthTextSize;
+                local sideSize = clamp(floor(size.Y * 0.16), 6, self.options.healthTextSize);
+                objects.side.Size = sideSize;
                 objects.side.Transparency = self.options.healthTextTransparency;
                 objects.side.Color = color or self.options.healthTextColor;
                 objects.side.Text = health .. self.options.healthTextSuffix;
                 local sideBounds = objects.side.TextBounds;
                 local sideX = barX - 2 - sideBounds.X;
-                local minY = barBottom - barHeight;
-                local maxY = barBottom - sideBounds.Y;
-                if (maxY < minY) then maxY = minY end;
-                local sideY = clamp(fillTop - sideBounds.Y * 0.5, minY, maxY);
+                local barTop = barBottom - barHeight;
+                local maxSideY = barBottom - sideBounds.Y;
+                if (maxSideY < barTop) then maxSideY = barTop end;
+                local sideY = clamp(fillTop - sideBounds.Y * 0.5, barTop, maxSideY);
                 objects.side.Position = round(vector2New(sideX, sideY));
 
                 objects.bottom.Visible = show and self.options.distance;

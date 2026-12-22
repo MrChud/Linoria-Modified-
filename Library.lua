@@ -9,8 +9,8 @@ local espLibrary = {
     chamsCache = {},
     objectCache = {},
     conns = {},
-    whitelist = {}, -- insert string that is the player's name you want to whitelist (turns esp color to whitelistColor in options)
-    blacklist = {}, -- insert string that is the player's name you want to blacklist (removes player from esp)
+    whitelist = {},
+    blacklist = {},
     options = {
         enabled = false,
         minScaleFactorX = 1,
@@ -19,7 +19,7 @@ local espLibrary = {
         maxScaleFactorY = 10,
         scaleFactorX = 5,
         scaleFactorY = 6,
-        boundingBox = false, -- WARNING | Significant Performance Decrease when true
+        boundingBox = false,
         boundingBoxDescending = true,
         excludedPartNames = {},
         font = 2,
@@ -44,6 +44,7 @@ local espLibrary = {
         names = false,
         nameTransparency = 1,
         nameColor = Color3.new(1, 1, 1),
+        nameSize = 12,
         boxes = false,
         boxesTransparency = 1,
         boxesColor = Color3.new(1, 0, 0),
@@ -54,18 +55,24 @@ local espLibrary = {
         healthBarsSize = 1,
         healthBarsTransparency = 1,
         healthBarsColor = Color3.new(0, 1, 0),
+        healthBarsGradient = true,
+        healthBarsTopColor = Color3.new(0, 1, 0),
+        healthBarsBottomColor = Color3.new(0, 0.4, 0),
+        healthBarsSegments = 8,
         healthText = false,
         healthTextTransparency = 1,
         healthTextSuffix = "%",
         healthTextColor = Color3.new(1, 1, 1),
+        healthTextSize = 10,
         distance = false,
         distanceTransparency = 1,
-        distanceSuffix = " Studs",
+        distanceSuffix = "s",
         distanceColor = Color3.new(1, 1, 1),
+        distanceSize = 10,
         tracers = false,
         tracerTransparency = 1,
         tracerColor = Color3.new(1, 1, 1),
-        tracerOrigin = "Bottom", -- Available [Mouse, Top, Bottom]
+        tracerOrigin = "Bottom",
         chams = false,
         chamsFillColor = Color3.new(1, 0, 0),
         chamsFillTransparency = 0.5,
@@ -239,6 +246,15 @@ function espLibrary.addEsp(player)
         return
     end
 
+    local healthBarStrips = {};
+    for i = 1, 10 do
+        healthBarStrips[i] = create("Square", {
+            Thickness = 1,
+            Filled = true,
+            Visible = false,
+        });
+    end
+
     local objects = {
         arrow = create("Triangle", {
             Thickness = 1,
@@ -282,10 +298,7 @@ function espLibrary.addEsp(player)
             Color = color3New(),
             Filled = true
         }),
-        healthBar = create("Square", {
-            Thickness = 1,
-            Filled = true
-        }),
+        healthBarStrips = healthBarStrips,
         line = create("Line")
     };
 
@@ -300,7 +313,13 @@ function espLibrary.removeEsp(player)
 
         for index, object in next, espCache do
             espCache[index] = nil;
-            object:Remove();
+            if (type(object) == "table") then
+                for _, item in next, object do
+                    item:Remove();
+                end
+            else
+                object:Remove();
+            end
         end
     end
 end
@@ -459,8 +478,16 @@ function espLibrary:Load(renderValue)
                 local pointA, pointB, pointC = arrowPosition, screenCenter + arrowDirection * (arrowRadius - arrowSize) + rightVector * arrowSize, screenCenter + arrowDirection * (arrowRadius - arrowSize) + -rightVector * arrowSize;
 
                 local health, maxHealth = self.getHealth(player, character);
-                local healthBarSize = round(vector2New(self.options.healthBarsSize, -(size.Y * (health / maxHealth))));
-                local healthBarPosition = round(vector2New(position.X - (3 + healthBarSize.X), position.Y + size.Y));
+                local healthPercent = clamp(health / maxHealth, 0, 1);
+
+                local barWidth = self.options.healthBarsSize;
+                local barHeight = size.Y;
+                local barBottom = round(position.Y + size.Y);
+                local barX = round(position.X - (3 + barWidth));
+                local fillHeight = barHeight * healthPercent;
+                local fillTop = barBottom - fillHeight;
+
+                local barVisible = canShow and enabled and self.options.healthBars;
 
                 local origin = self.options.tracerOrigin;
                 local show = canShow and enabled;
@@ -483,7 +510,7 @@ function espLibrary:Load(renderValue)
 
                 objects.top.Visible = show and self.options.names;
                 objects.top.Font = self.options.font;
-                objects.top.Size = self.options.fontSize;
+                objects.top.Size = self.options.nameSize;
                 objects.top.Transparency = self.options.nameTransparency;
                 objects.top.Color = color or self.options.nameColor;
                 objects.top.Text = player.Name;
@@ -491,15 +518,21 @@ function espLibrary:Load(renderValue)
 
                 objects.side.Visible = show and self.options.healthText;
                 objects.side.Font = self.options.font;
-                objects.side.Size = self.options.fontSize;
+                objects.side.Size = self.options.healthTextSize;
                 objects.side.Transparency = self.options.healthTextTransparency;
                 objects.side.Color = color or self.options.healthTextColor;
                 objects.side.Text = health .. self.options.healthTextSuffix;
-                objects.side.Position = round(position + vector2New(size.X + 3, -3));
+                local sideBounds = objects.side.TextBounds;
+                local sideX = barX - 2 - sideBounds.X;
+                local minY = barBottom - barHeight;
+                local maxY = barBottom - sideBounds.Y;
+                if (maxY < minY) then maxY = minY end;
+                local sideY = clamp(fillTop - sideBounds.Y * 0.5, minY, maxY);
+                objects.side.Position = round(vector2New(sideX, sideY));
 
                 objects.bottom.Visible = show and self.options.distance;
                 objects.bottom.Font = self.options.font;
-                objects.bottom.Size = self.options.fontSize;
+                objects.bottom.Size = self.options.distanceSize;
                 objects.bottom.Transparency = self.options.distanceTransparency;
                 objects.bottom.Color = color or self.options.distanceColor;
                 objects.bottom.Text = tostring(round(distance)) .. self.options.distanceSuffix;
@@ -522,16 +555,42 @@ function espLibrary:Load(renderValue)
                 objects.boxFill.Size = size;
                 objects.boxFill.Position = position;
 
-                objects.healthBar.Visible = show and self.options.healthBars;
-                objects.healthBar.Color = color or self.options.healthBarsColor;
-                objects.healthBar.Transparency = self.options.healthBarsTransparency;
-                objects.healthBar.Size = healthBarSize;
-                objects.healthBar.Position = healthBarPosition;
-
-                objects.healthBarOutline.Visible = show and self.options.healthBars;
+                objects.healthBarOutline.Visible = barVisible;
                 objects.healthBarOutline.Transparency = self.options.healthBarsTransparency;
-                objects.healthBarOutline.Size = round(vector2New(healthBarSize.X, -size.Y) + vector2New(2, -2));
-                objects.healthBarOutline.Position = healthBarPosition - vector2New(1, -1);
+                objects.healthBarOutline.Size = round(vector2New(barWidth + 2, -(barHeight + 2)));
+                objects.healthBarOutline.Position = round(vector2New(barX - 1, barBottom + 1));
+
+                local strips = objects.healthBarStrips;
+                local segments = clamp(self.options.healthBarsSegments, 1, #strips);
+                local segHeight = barHeight / segments;
+                local topColor = self.options.healthBarsTopColor;
+                local bottomColor = self.options.healthBarsBottomColor;
+                local solidColor = color or self.options.healthBarsColor;
+                local useGradient = self.options.healthBarsGradient and (color == nil);
+
+                for i = 1, #strips do
+                    local strip = strips[i];
+                    local filled = 0;
+                    if (barVisible and i <= segments) then
+                        filled = clamp(fillHeight - (i - 1) * segHeight, 0, segHeight);
+                    end
+
+                    if (filled <= 0) then
+                        strip.Visible = false;
+                    else
+                        local stripBottom = barBottom - (i - 1) * segHeight;
+                        strip.Visible = true;
+                        strip.Transparency = self.options.healthBarsTransparency;
+                        strip.Size = vector2New(barWidth, filled);
+                        strip.Position = vector2New(barX, stripBottom - filled);
+                        if (useGradient) then
+                            local t = (segments <= 1) and 0 or ((i - 1) / (segments - 1));
+                            strip.Color = bottomColor:Lerp(topColor, t);
+                        else
+                            strip.Color = solidColor;
+                        end
+                    end
+                end
 
                 objects.line.Visible = show and self.options.tracers;
                 objects.line.Color = color or self.options.tracerColor;
@@ -543,7 +602,13 @@ function espLibrary:Load(renderValue)
                 objects.line.To = torsoPosition;
             else
                 for _, object in next, objects do
-                    object.Visible = false;
+                    if (type(object) == "table") then
+                        for _, item in next, object do
+                            item.Visible = false;
+                        end
+                    else
+                        object.Visible = false;
+                    end
                 end
             end
         end

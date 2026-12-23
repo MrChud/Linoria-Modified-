@@ -22,7 +22,7 @@ local espLibrary = {
         boundingBox = false,
         boundingBoxDescending = true,
         excludedPartNames = {},
-        font = 2,
+        font = 2, -- Plex
         fontSize = 13,
         limitDistance = false,
         maxDistance = 1000,
@@ -253,20 +253,20 @@ function espLibrary.addEsp(player)
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2,
+            Font = 2, -- Plex
         }),
         side = create("Text", {
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2,
+            Font = 2, -- Plex
         }),
         bottom = create("Text", {
             Center = true,
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2,
+            Font = 2, -- Plex
         }),
         boxFill = create("Square", { Thickness = 1, Filled = true }),
         boxOutline = create("Square", { Thickness = 3, Color = color3New() }),
@@ -343,7 +343,7 @@ function espLibrary.addObject(object, options)
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2,
+            Font = 2, -- Plex
         })
     };
 end
@@ -518,7 +518,7 @@ function espLibrary:Load(renderValue)
                 objects.arrowOutline.PointC = pointC;
 
                 objects.top.Visible = show and self.options.names;
-                objects.top.Font = self.options.font;
+                objects.top.Font = 2; -- Plex
                 objects.top.Size = self.options.nameSize;
                 objects.top.Transparency = self.options.nameTransparency;
                 objects.top.Color = color or self.options.nameColor;
@@ -526,7 +526,7 @@ function espLibrary:Load(renderValue)
                 objects.top.Position = round(position + vector2New(size.X * 0.5, -(objects.top.TextBounds.Y + 2)));
 
                 objects.side.Visible = show and self.options.healthText;
-                objects.side.Font = self.options.font;
+                objects.side.Font = 2; -- Plex
                 local sideSize = clamp(floor(size.Y * 0.14), 6, self.options.healthTextSize);
                 objects.side.Size = sideSize;
                 objects.side.Transparency = self.options.healthTextTransparency;
@@ -540,7 +540,7 @@ function espLibrary:Load(renderValue)
                 objects.side.Position = round(vector2New(sideX, sideY));
 
                 objects.bottom.Visible = show and self.options.distance;
-                objects.bottom.Font = self.options.font;
+                objects.bottom.Font = 2; -- Plex
                 objects.bottom.Size = self.options.distanceSize;
                 objects.bottom.Transparency = self.options.distanceTransparency;
                 objects.bottom.Color = color or self.options.distanceColor;
@@ -590,9 +590,6 @@ function espLibrary:Load(renderValue)
                         local stripBottom = barBottom - (i - 1) * segHeight;
                         local stripTop = stripBottom - filled;
 
-                        -- Shift overlap upward instead of downward so the bottom outline
-                        -- is never covered, and clamp the top to barTop so the top outline
-                        -- is preserved at 100% health.
                         local stripPositionY = stripTop - 1;
                         if (stripPositionY < barTop) then
                             stripPositionY = barTop;
@@ -695,7 +692,7 @@ function espLibrary:Load(renderValue)
             end
 
             cache.text.Visible = canShow;
-            cache.text.Font = cache.options.font;
+            cache.text.Font = 2; -- Plex
             cache.text.Size = cache.options.fontSize;
             cache.text.Transparency = cache.options.transparency;
             cache.text.Color = cache.options.color;

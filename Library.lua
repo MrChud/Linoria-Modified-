@@ -64,6 +64,16 @@ local espLibrary = {
         healthTextSuffix = "%",
         healthTextColor = Color3.new(1, 1, 1),
         healthTextSize = 10,
+        skeleton = false,
+        skeletonTransparency = 1,
+        skeletonColor = Color3.new(1, 1, 1),
+        skeletonThickness = 1,
+        headDot = false,
+        headDotTransparency = 1,
+        headDotColor = Color3.new(1, 1, 1),
+        headDotSize = 0.5,
+        headDotFilled = true,
+        headDotThickness = 1,
         distance = false,
         distanceTransparency = 1,
         distanceSuffix = "s",
@@ -121,6 +131,34 @@ local lastFov, lastScale;
 
 local wtvp = currentCamera.WorldToViewportPoint;
 
+-- ============================================================
+-- BONE DEFINITIONS
+-- ============================================================
+local R15_BONES = {
+    {"Head", "UpperTorso"},
+    {"UpperTorso", "LowerTorso"},
+    {"UpperTorso", "LeftUpperArm"},
+    {"LeftUpperArm", "LeftLowerArm"},
+    {"LeftLowerArm", "LeftHand"},
+    {"UpperTorso", "RightUpperArm"},
+    {"RightUpperArm", "RightLowerArm"},
+    {"RightLowerArm", "RightHand"},
+    {"LowerTorso", "LeftUpperLeg"},
+    {"LeftUpperLeg", "LeftLowerLeg"},
+    {"LeftLowerLeg", "LeftFoot"},
+    {"LowerTorso", "RightUpperLeg"},
+    {"RightUpperLeg", "RightLowerLeg"},
+    {"RightLowerLeg", "RightFoot"},
+};
+
+local R6_BONES = {
+    {"Head", "Torso"},
+    {"Torso", "Left Arm"},
+    {"Torso", "Right Arm"},
+    {"Torso", "Left Leg"},
+    {"Torso", "Right Leg"},
+};
+
 local function isDrawing(type)
     return type == "Square" or type == "Text" or type == "Triangle" or type == "Image" or type == "Line" or type == "Circle";
 end
@@ -154,6 +192,17 @@ end
 local function healthGradientColor(bottomColor, topColor, t)
     t = clamp(t, 0, 1);
     return bottomColor:Lerp(topColor, t);
+end
+
+-- Resolve a body part by name, trying both "Left Arm" and "LeftArm" styles
+local function resolvePart(character, name)
+    local part = findFirstChild(character, name);
+    if (part) then return part end;
+    local noSpace = name:gsub(" ", "");
+    if (noSpace ~= name) then
+        return findFirstChild(character, noSpace);
+    end
+    return nil;
 end
 
 function espLibrary.getTeam(player)
@@ -288,6 +337,23 @@ function espLibrary.addEsp(player)
         });
     end
     objects.healthBarStrips = healthBarStrips;
+
+    -- Skeleton lines (max R15 bone count = 14, pool of 16 for safety)
+    local skeletonLines = {};
+    for i = 1, 16 do
+        skeletonLines[i] = create("Line", {
+            Thickness = 1,
+            Visible = false,
+        });
+    end
+    objects.skeletonLines = skeletonLines;
+
+    objects.headDot = create("Circle", {
+        Thickness = 1,
+        Filled = true,
+        NumSides = 24,
+        Visible = false,
+    });
 
     espLibrary.espCache[player] = objects;
     espLibrary.healthCache[player] = {
@@ -518,7 +584,7 @@ function espLibrary:Load(renderValue)
                 objects.arrowOutline.PointC = pointC;
 
                 objects.top.Visible = show and self.options.names;
-                objects.top.Font = 2; -- Plex
+                objects.top.Font = 2;
                 objects.top.Size = self.options.nameSize;
                 objects.top.Transparency = self.options.nameTransparency;
                 objects.top.Color = color or self.options.nameColor;
@@ -526,7 +592,7 @@ function espLibrary:Load(renderValue)
                 objects.top.Position = round(position + vector2New(size.X * 0.5, -(objects.top.TextBounds.Y + 2)));
 
                 objects.side.Visible = show and self.options.healthText;
-                objects.side.Font = 2; -- Plex
+                objects.side.Font = 2;
                 local sideSize = clamp(floor(size.Y * 0.14), 6, self.options.healthTextSize);
                 objects.side.Size = sideSize;
                 objects.side.Transparency = self.options.healthTextTransparency;
@@ -540,7 +606,7 @@ function espLibrary:Load(renderValue)
                 objects.side.Position = round(vector2New(sideX, sideY));
 
                 objects.bottom.Visible = show and self.options.distance;
-                objects.bottom.Font = 2; -- Plex
+                objects.bottom.Font = 2;
                 objects.bottom.Size = self.options.distanceSize;
                 objects.bottom.Transparency = self.options.distanceTransparency;
                 objects.bottom.Color = color or self.options.distanceColor;
@@ -608,6 +674,74 @@ function espLibrary:Load(renderValue)
                             strip.Color = solidColor;
                         end
                     end
+                end
+
+                -- ============================================================
+                -- SKELETON
+                -- ============================================================
+                local skeletonLines = objects.skeletonLines;
+                if (show and self.options.skeleton) then
+                    local humanoid = findFirstChild(character, "Humanoid");
+                    local isR15 = humanoid and humanoid.RigType == Enum.HumanoidRigType.R15;
+                    local bones = isR15 and R15_BONES or R6_BONES;
+                    local shownLines = 0;
+
+                    for i = 1, #bones do
+                        local bone = bones[i];
+                        local partA = resolvePart(character, bone[1]);
+                        local partB = resolvePart(character, bone[2]);
+
+                        if (partA and partB) then
+                            local posA, onA = worldToViewportPoint(partA.Position);
+                            local posB, onB = worldToViewportPoint(partB.Position);
+
+                            if (onA and onB) then
+                                shownLines = shownLines + 1;
+                                local line = skeletonLines[shownLines];
+                                if (line) then
+                                    line.From = posA;
+                                    line.To = posB;
+                                    line.Color = color or self.options.skeletonColor;
+                                    line.Transparency = self.options.skeletonTransparency;
+                                    line.Thickness = self.options.skeletonThickness;
+                                    line.Visible = true;
+                                end
+                            end
+                        end
+                    end
+
+                    for i = shownLines + 1, #skeletonLines do
+                        skeletonLines[i].Visible = false;
+                    end
+                else
+                    for i = 1, #skeletonLines do
+                        skeletonLines[i].Visible = false;
+                    end
+                end
+
+                -- ============================================================
+                -- HEAD DOT
+                -- ============================================================
+                local headDot = objects.headDot;
+                local head = findFirstChild(character, "Head");
+
+                if (show and self.options.headDot and head) then
+                    local headPos, headOn, headDepth = worldToViewportPoint(head.Position);
+                    if (headOn and headDepth > 0) then
+                        local headScale = self.getScaleFactor(currentCamera.FieldOfView, headDepth);
+                        local dotRadius = clamp(self.options.headDotSize * headScale, 1, 30);
+                        headDot.Position = headPos;
+                        headDot.Radius = dotRadius;
+                        headDot.Color = color or self.options.headDotColor;
+                        headDot.Transparency = self.options.headDotTransparency;
+                        headDot.Filled = self.options.headDotFilled;
+                        headDot.Thickness = self.options.headDotThickness;
+                        headDot.Visible = true;
+                    else
+                        headDot.Visible = false;
+                    end
+                else
+                    headDot.Visible = false;
                 end
 
                 objects.line.Visible = show and self.options.tracers;
@@ -692,7 +826,7 @@ function espLibrary:Load(renderValue)
             end
 
             cache.text.Visible = canShow;
-            cache.text.Font = 2; -- Plex
+            cache.text.Font = 2;
             cache.text.Size = cache.options.fontSize;
             cache.text.Transparency = cache.options.transparency;
             cache.text.Color = cache.options.color;

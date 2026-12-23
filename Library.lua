@@ -68,12 +68,18 @@ local espLibrary = {
         skeletonTransparency = 1,
         skeletonColor = Color3.new(1, 1, 1),
         skeletonThickness = 1,
+        skeletonOutline = true,
+        skeletonOutlineColor = Color3.new(0, 0, 0),
+        skeletonOutlineThickness = 3,
         headDot = false,
         headDotTransparency = 1,
         headDotColor = Color3.new(1, 1, 1),
         headDotSize = 0.5,
-        headDotFilled = false,
+        headDotFilled = true,
         headDotThickness = 1,
+        headDotOutline = true,
+        headDotOutlineColor = Color3.new(0, 0, 0),
+        headDotOutlineThickness = 2,
         distance = false,
         distanceTransparency = 1,
         distanceSuffix = "s",
@@ -131,34 +137,6 @@ local lastFov, lastScale;
 
 local wtvp = currentCamera.WorldToViewportPoint;
 
--- ============================================================
--- BONE DEFINITIONS
--- ============================================================
-local R15_BONES = {
-    {"Head", "UpperTorso"},
-    {"UpperTorso", "LowerTorso"},
-    {"UpperTorso", "LeftUpperArm"},
-    {"LeftUpperArm", "LeftLowerArm"},
-    {"LeftLowerArm", "LeftHand"},
-    {"UpperTorso", "RightUpperArm"},
-    {"RightUpperArm", "RightLowerArm"},
-    {"RightLowerArm", "RightHand"},
-    {"LowerTorso", "LeftUpperLeg"},
-    {"LeftUpperLeg", "LeftLowerLeg"},
-    {"LeftLowerLeg", "LeftFoot"},
-    {"LowerTorso", "RightUpperLeg"},
-    {"RightUpperLeg", "RightLowerLeg"},
-    {"RightLowerLeg", "RightFoot"},
-};
-
-local R6_BONES = {
-    {"Head", "Torso"},
-    {"Torso", "Left Arm"},
-    {"Torso", "Right Arm"},
-    {"Torso", "Left Leg"},
-    {"Torso", "Right Leg"},
-};
-
 local function isDrawing(type)
     return type == "Square" or type == "Text" or type == "Triangle" or type == "Image" or type == "Line" or type == "Circle";
 end
@@ -194,7 +172,6 @@ local function healthGradientColor(bottomColor, topColor, t)
     return bottomColor:Lerp(topColor, t);
 end
 
--- Resolve a body part by name, trying both "Left Arm" and "LeftArm" styles
 local function resolvePart(character, name)
     local part = findFirstChild(character, name);
     if (part) then return part end;
@@ -203,6 +180,13 @@ local function resolvePart(character, name)
         return findFirstChild(character, noSpace);
     end
     return nil;
+end
+
+-- Transform normalized offset (-0.5..0.5) of a part to world position
+local function jointPos(part, nx, ny, nz)
+    if (not part) then return nil end;
+    local size = part.Size;
+    return part.CFrame:PointToWorldSpace(vector3New(nx * size.X, ny * size.Y, nz * size.Z));
 end
 
 function espLibrary.getTeam(player)
@@ -302,20 +286,20 @@ function espLibrary.addEsp(player)
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2, -- Plex
+            Font = 2,
         }),
         side = create("Text", {
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2, -- Plex
+            Font = 2,
         }),
         bottom = create("Text", {
             Center = true,
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2, -- Plex
+            Font = 2,
         }),
         boxFill = create("Square", { Thickness = 1, Filled = true }),
         boxOutline = create("Square", { Thickness = 3, Color = color3New() }),
@@ -325,7 +309,7 @@ function espLibrary.addEsp(player)
             Color = color3New(),
             Filled = true
         }),
-        line = create("Line")
+        line = create("Line"),
     };
 
     local healthBarStrips = {};
@@ -338,9 +322,19 @@ function espLibrary.addEsp(player)
     end
     objects.healthBarStrips = healthBarStrips;
 
-    -- Skeleton lines (max R15 bone count = 14, pool of 16 for safety)
+    -- Skeleton outline lines (drawn first / behind)
+    local skeletonOutlineLines = {};
+    for i = 1, 24 do
+        skeletonOutlineLines[i] = create("Line", {
+            Thickness = 3,
+            Visible = false,
+        });
+    end
+    objects.skeletonOutlineLines = skeletonOutlineLines;
+
+    -- Skeleton colored lines (drawn on top)
     local skeletonLines = {};
-    for i = 1, 16 do
+    for i = 1, 24 do
         skeletonLines[i] = create("Line", {
             Thickness = 1,
             Visible = false,
@@ -348,6 +342,15 @@ function espLibrary.addEsp(player)
     end
     objects.skeletonLines = skeletonLines;
 
+    -- Head dot outline circle (drawn first / behind)
+    objects.headDotOutline = create("Circle", {
+        Thickness = 2,
+        Filled = true,
+        NumSides = 24,
+        Visible = false,
+    });
+
+    -- Head dot colored circle (drawn on top)
     objects.headDot = create("Circle", {
         Thickness = 1,
         Filled = true,
@@ -409,7 +412,7 @@ function espLibrary.addObject(object, options)
             Size = 13,
             Outline = true,
             OutlineColor = color3New(),
-            Font = 2, -- Plex
+            Font = 2,
         })
     };
 end
@@ -677,52 +680,195 @@ function espLibrary:Load(renderValue)
                 end
 
                 -- ============================================================
-                -- SKELETON
+                -- ANATOMICAL SKELETON
                 -- ============================================================
                 local skeletonLines = objects.skeletonLines;
+                local skeletonOutlineLines = objects.skeletonOutlineLines;
+
                 if (show and self.options.skeleton) then
                     local humanoid = findFirstChild(character, "Humanoid");
                     local isR15 = humanoid and humanoid.RigType == Enum.HumanoidRigType.R15;
-                    local bones = isR15 and R15_BONES or R6_BONES;
-                    local shownLines = 0;
 
-                    for i = 1, #bones do
-                        local bone = bones[i];
-                        local partA = resolvePart(character, bone[1]);
-                        local partB = resolvePart(character, bone[2]);
+                    local segments = {}; -- list of {Vector3 worldA, Vector3 worldB}
 
-                        if (partA and partB) then
-                            local posA, onA = worldToViewportPoint(partA.Position);
-                            local posB, onB = worldToViewportPoint(partB.Position);
+                    local function addSegment(a, b)
+                        if (a and b) then
+                            insert(segments, {a, b});
+                        end
+                    end
 
-                            if (onA and onB) then
-                                shownLines = shownLines + 1;
-                                local line = skeletonLines[shownLines];
-                                if (line) then
-                                    line.From = posA;
-                                    line.To = posB;
-                                    line.Color = color or self.options.skeletonColor;
-                                    line.Transparency = self.options.skeletonTransparency;
-                                    line.Thickness = self.options.skeletonThickness;
-                                    line.Visible = true;
+                    local head = findFirstChild(character, "Head");
+
+                    if (isR15) then
+                        local upperTorso = findFirstChild(character, "UpperTorso");
+                        local lowerTorso = findFirstChild(character, "LowerTorso");
+                        local leftUpperArm = findFirstChild(character, "LeftUpperArm");
+                        local leftLowerArm = findFirstChild(character, "LeftLowerArm");
+                        local leftHand = findFirstChild(character, "LeftHand");
+                        local rightUpperArm = findFirstChild(character, "RightUpperArm");
+                        local rightLowerArm = findFirstChild(character, "RightLowerArm");
+                        local rightHand = findFirstChild(character, "RightHand");
+                        local leftUpperLeg = findFirstChild(character, "LeftUpperLeg");
+                        local leftLowerLeg = findFirstChild(character, "LeftLowerLeg");
+                        local leftFoot = findFirstChild(character, "LeftFoot");
+                        local rightUpperLeg = findFirstChild(character, "RightUpperLeg");
+                        local rightLowerLeg = findFirstChild(character, "RightLowerLeg");
+                        local rightFoot = findFirstChild(character, "RightFoot");
+
+                        -- Torso joints
+                        local neck = jointPos(upperTorso, 0, 0.5, 0);
+                        local leftShoulder = jointPos(upperTorso, -0.5, 0.35, 0);
+                        local rightShoulder = jointPos(upperTorso, 0.5, 0.35, 0);
+                        local waist = jointPos(lowerTorso, 0, 0.5, 0);
+                        local leftHip = jointPos(lowerTorso, -0.35, -0.5, 0);
+                        local rightHip = jointPos(lowerTorso, 0.35, -0.5, 0);
+
+                        -- Head
+                        local headTop = jointPos(head, 0, 0.5, 0);
+                        local headNeck = jointPos(head, 0, -0.5, 0);
+                        addSegment(headNeck, headTop);
+                        addSegment(neck, headNeck);
+
+                        -- Spine
+                        addSegment(neck, waist);
+                        addSegment(leftShoulder, rightShoulder);
+
+                        -- Arms
+                        local leftElbow = jointPos(leftUpperArm, 0, -0.5, 0);
+                        local leftWrist = jointPos(leftLowerArm, 0, -0.5, 0);
+                        addSegment(leftShoulder, leftElbow);
+                        addSegment(leftElbow, leftWrist);
+                        if (leftHand) then
+                            addSegment(leftWrist, jointPos(leftHand, 0, -0.5, 0));
+                        end
+
+                        local rightElbow = jointPos(rightUpperArm, 0, -0.5, 0);
+                        local rightWrist = jointPos(rightLowerArm, 0, -0.5, 0);
+                        addSegment(rightShoulder, rightElbow);
+                        addSegment(rightElbow, rightWrist);
+                        if (rightHand) then
+                            addSegment(rightWrist, jointPos(rightHand, 0, -0.5, 0));
+                        end
+
+                        -- Hips line
+                        addSegment(leftHip, rightHip);
+
+                        -- Legs
+                        local leftKnee = jointPos(leftUpperLeg, 0, -0.5, 0);
+                        local leftAnkle = jointPos(leftLowerLeg, 0, -0.5, 0);
+                        addSegment(leftHip, leftKnee);
+                        addSegment(leftKnee, leftAnkle);
+                        if (leftFoot) then
+                            addSegment(leftAnkle, jointPos(leftFoot, 0, -0.5, 0.5));
+                        end
+
+                        local rightKnee = jointPos(rightUpperLeg, 0, -0.5, 0);
+                        local rightAnkle = jointPos(rightLowerLeg, 0, -0.5, 0);
+                        addSegment(rightHip, rightKnee);
+                        addSegment(rightKnee, rightAnkle);
+                        if (rightFoot) then
+                            addSegment(rightAnkle, jointPos(rightFoot, 0, -0.5, 0.5));
+                        end
+                    else
+                        -- R6
+                        local r6Torso = resolvePart(character, "Torso");
+                        local leftArm = resolvePart(character, "Left Arm");
+                        local rightArm = resolvePart(character, "Right Arm");
+                        local leftLeg = resolvePart(character, "Left Leg");
+                        local rightLeg = resolvePart(character, "Right Leg");
+
+                        local neck = jointPos(r6Torso, 0, 0.5, 0);
+                        local leftShoulder = jointPos(r6Torso, -0.5, 0.35, 0);
+                        local rightShoulder = jointPos(r6Torso, 0.5, 0.35, 0);
+                        local leftHip = jointPos(r6Torso, -0.35, -0.5, 0);
+                        local rightHip = jointPos(r6Torso, 0.35, -0.5, 0);
+
+                        local headTop = jointPos(head, 0, 0.5, 0);
+                        local headNeck = jointPos(head, 0, -0.5, 0);
+                        addSegment(headNeck, headTop);
+                        addSegment(neck, headNeck);
+                        addSegment(leftShoulder, rightShoulder);
+                        addSegment(neck, leftHip);
+                        addSegment(neck, rightHip);
+                        addSegment(leftHip, rightHip);
+
+                        if (leftArm) then
+                            addSegment(leftShoulder, jointPos(leftArm, 0, -0.5, 0));
+                        end
+                        if (rightArm) then
+                            addSegment(rightShoulder, jointPos(rightArm, 0, -0.5, 0));
+                        end
+                        if (leftLeg) then
+                            addSegment(leftHip, jointPos(leftLeg, 0, -0.5, 0));
+                        end
+                        if (rightLeg) then
+                            addSegment(rightHip, jointPos(rightLeg, 0, -0.5, 0));
+                        end
+                    end
+
+                    local drawn = 0;
+                    local outlineThickness = self.options.skeletonOutlineThickness;
+                    local lineThickness = self.options.skeletonThickness;
+                    local useOutline = self.options.skeletonOutline;
+
+                    for i = 1, #segments do
+                        local seg = segments[i];
+                        local posA, onA = worldToViewportPoint(seg[1]);
+                        local posB, onB = worldToViewportPoint(seg[2]);
+
+                        if (onA and onB) then
+                            drawn = drawn + 1;
+
+                            local line = skeletonLines[drawn];
+                            if (line) then
+                                line.From = posA;
+                                line.To = posB;
+                                line.Color = color or self.options.skeletonColor;
+                                line.Transparency = self.options.skeletonTransparency;
+                                line.Thickness = lineThickness;
+                                line.Visible = true;
+                            end
+
+                            if (useOutline) then
+                                local outline = skeletonOutlineLines[drawn];
+                                if (outline) then
+                                    outline.From = posA;
+                                    outline.To = posB;
+                                    outline.Color = self.options.skeletonOutlineColor;
+                                    outline.Transparency = self.options.skeletonTransparency;
+                                    outline.Thickness = outlineThickness;
+                                    outline.Visible = true;
                                 end
                             end
                         end
                     end
 
-                    for i = shownLines + 1, #skeletonLines do
+                    for i = drawn + 1, #skeletonLines do
                         skeletonLines[i].Visible = false;
+                        if (skeletonOutlineLines[i]) then
+                            skeletonOutlineLines[i].Visible = false;
+                        end
+                    end
+
+                    if (not useOutline) then
+                        for i = 1, #skeletonOutlineLines do
+                            skeletonOutlineLines[i].Visible = false;
+                        end
                     end
                 else
                     for i = 1, #skeletonLines do
                         skeletonLines[i].Visible = false;
+                        if (skeletonOutlineLines[i]) then
+                            skeletonOutlineLines[i].Visible = false;
+                        end
                     end
                 end
 
                 -- ============================================================
-                -- HEAD DOT
+                -- HEAD DOT WITH OUTLINE
                 -- ============================================================
                 local headDot = objects.headDot;
+                local headDotOutline = objects.headDotOutline;
                 local head = findFirstChild(character, "Head");
 
                 if (show and self.options.headDot and head) then
@@ -730,6 +876,7 @@ function espLibrary:Load(renderValue)
                     if (headOn and headDepth > 0) then
                         local headScale = self.getScaleFactor(currentCamera.FieldOfView, headDepth);
                         local dotRadius = clamp(self.options.headDotSize * headScale, 1, 30);
+
                         headDot.Position = headPos;
                         headDot.Radius = dotRadius;
                         headDot.Color = color or self.options.headDotColor;
@@ -737,11 +884,25 @@ function espLibrary:Load(renderValue)
                         headDot.Filled = self.options.headDotFilled;
                         headDot.Thickness = self.options.headDotThickness;
                         headDot.Visible = true;
+
+                        if (self.options.headDotOutline) then
+                            headDotOutline.Position = headPos;
+                            headDotOutline.Radius = dotRadius + self.options.headDotOutlineThickness;
+                            headDotOutline.Color = self.options.headDotOutlineColor;
+                            headDotOutline.Transparency = self.options.headDotTransparency;
+                            headDotOutline.Filled = self.options.headDotFilled;
+                            headDotOutline.Thickness = self.options.headDotOutlineThickness;
+                            headDotOutline.Visible = true;
+                        else
+                            headDotOutline.Visible = false;
+                        end
                     else
                         headDot.Visible = false;
+                        headDotOutline.Visible = false;
                     end
                 else
                     headDot.Visible = false;
+                    headDotOutline.Visible = false;
                 end
 
                 objects.line.Visible = show and self.options.tracers;

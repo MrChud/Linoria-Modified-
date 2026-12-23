@@ -182,7 +182,6 @@ local function resolvePart(character, name)
     return nil;
 end
 
--- Transform normalized offset (-0.5..0.5) of a part to world position
 local function jointPos(part, nx, ny, nz)
     if (not part) then return nil end;
     local size = part.Size;
@@ -322,7 +321,6 @@ function espLibrary.addEsp(player)
     end
     objects.healthBarStrips = healthBarStrips;
 
-    -- Skeleton outline lines (drawn first / behind)
     local skeletonOutlineLines = {};
     for i = 1, 24 do
         skeletonOutlineLines[i] = create("Line", {
@@ -332,7 +330,6 @@ function espLibrary.addEsp(player)
     end
     objects.skeletonOutlineLines = skeletonOutlineLines;
 
-    -- Skeleton colored lines (drawn on top)
     local skeletonLines = {};
     for i = 1, 24 do
         skeletonLines[i] = create("Line", {
@@ -342,7 +339,6 @@ function espLibrary.addEsp(player)
     end
     objects.skeletonLines = skeletonLines;
 
-    -- Head dot outline circle (drawn first / behind)
     objects.headDotOutline = create("Circle", {
         Thickness = 2,
         Filled = true,
@@ -350,7 +346,6 @@ function espLibrary.addEsp(player)
         Visible = false,
     });
 
-    -- Head dot colored circle (drawn on top)
     objects.headDot = create("Circle", {
         Thickness = 1,
         Filled = true,
@@ -689,7 +684,7 @@ function espLibrary:Load(renderValue)
                     local humanoid = findFirstChild(character, "Humanoid");
                     local isR15 = humanoid and humanoid.RigType == Enum.HumanoidRigType.R15;
 
-                    local segments = {}; -- list of {Vector3 worldA, Vector3 worldB}
+                    local segments = {};
 
                     local function addSegment(a, b)
                         if (a and b) then
@@ -715,25 +710,23 @@ function espLibrary:Load(renderValue)
                         local rightLowerLeg = findFirstChild(character, "RightLowerLeg");
                         local rightFoot = findFirstChild(character, "RightFoot");
 
-                        -- Torso joints
                         local neck = jointPos(upperTorso, 0, 0.5, 0);
                         local leftShoulder = jointPos(upperTorso, -0.5, 0.35, 0);
                         local rightShoulder = jointPos(upperTorso, 0.5, 0.35, 0);
                         local waist = jointPos(lowerTorso, 0, 0.5, 0);
+                        local pelvis = jointPos(lowerTorso, 0, -0.5, 0);
                         local leftHip = jointPos(lowerTorso, -0.35, -0.5, 0);
                         local rightHip = jointPos(lowerTorso, 0.35, -0.5, 0);
 
-                        -- Head
                         local headTop = jointPos(head, 0, 0.5, 0);
                         local headNeck = jointPos(head, 0, -0.5, 0);
                         addSegment(headNeck, headTop);
                         addSegment(neck, headNeck);
 
-                        -- Spine
-                        addSegment(neck, waist);
+                        -- Single spine line from neck down to pelvis
+                        addSegment(neck, pelvis);
                         addSegment(leftShoulder, rightShoulder);
 
-                        -- Arms
                         local leftElbow = jointPos(leftUpperArm, 0, -0.5, 0);
                         local leftWrist = jointPos(leftLowerArm, 0, -0.5, 0);
                         addSegment(leftShoulder, leftElbow);
@@ -750,10 +743,10 @@ function espLibrary:Load(renderValue)
                             addSegment(rightWrist, jointPos(rightHand, 0, -0.5, 0));
                         end
 
-                        -- Hips line
                         addSegment(leftHip, rightHip);
+                        addSegment(pelvis, leftHip);
+                        addSegment(pelvis, rightHip);
 
-                        -- Legs
                         local leftKnee = jointPos(leftUpperLeg, 0, -0.5, 0);
                         local leftAnkle = jointPos(leftLowerLeg, 0, -0.5, 0);
                         addSegment(leftHip, leftKnee);
@@ -780,6 +773,7 @@ function espLibrary:Load(renderValue)
                         local neck = jointPos(r6Torso, 0, 0.5, 0);
                         local leftShoulder = jointPos(r6Torso, -0.5, 0.35, 0);
                         local rightShoulder = jointPos(r6Torso, 0.5, 0.35, 0);
+                        local pelvis = jointPos(r6Torso, 0, -0.5, 0);
                         local leftHip = jointPos(r6Torso, -0.35, -0.5, 0);
                         local rightHip = jointPos(r6Torso, 0.35, -0.5, 0);
 
@@ -788,8 +782,11 @@ function espLibrary:Load(renderValue)
                         addSegment(headNeck, headTop);
                         addSegment(neck, headNeck);
                         addSegment(leftShoulder, rightShoulder);
-                        addSegment(neck, leftHip);
-                        addSegment(neck, rightHip);
+
+                        -- Single spine line from neck to pelvis
+                        addSegment(neck, pelvis);
+                        addSegment(pelvis, leftHip);
+                        addSegment(pelvis, rightHip);
                         addSegment(leftHip, rightHip);
 
                         if (leftArm) then
